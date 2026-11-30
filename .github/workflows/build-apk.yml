@@ -1,0 +1,42 @@
+name: Build UGENE To Do APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install
+      - run: npm ls --depth=0
+      - name: Add Capacitor runtime
+        run: cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js || echo capacitor.js not found
+      - run: npx cap add android
+      - name: Native customisation
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/>\n<uses-permission android:name="android.permission.WRITE_CALENDAR"/>\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n<uses-permission android:name="android.permission.VIBRATE"/>\n<application#' android/app/src/main/AndroidManifest.xml
+          cp android-src/*.java android/app/src/main/java/com/lab/tasks/
+          cp -r android-res/* android/app/src/main/res/
+          find android/app/src/main/res -name 'splash*.png' -exec cp assets/splash.png {} \;
+      - name: Use fixed signing key
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore; fi
+      - run: npx cap sync android
+      - run: cd android && ./gradlew assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: UGENE-To-Do-APK
+          path: UGENE-To-Do.apk
