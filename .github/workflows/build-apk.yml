@@ -29,13 +29,26 @@ jobs:
           cp -r android-res/* android/app/src/main/res/
           find android/app/src/main/res -name 'splash*.png' -exec cp assets/splash.png {} \;
       - name: Use fixed signing key
-        env:
-          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore; fi
+          keytool -list -keystore debug.keystore -storepass android
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+      - name: Set version
+        env:
+          N: ${{ github.run_number }}
+        run: |
+          sed -i "s/versionCode [0-9]*/versionCode $N/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.2.$N\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle || true
       - run: npx cap sync android
       - run: cd android && ./gradlew assembleDebug
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
+      - name: Show signing fingerprint
+        continue-on-error: true
+        run: |
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          echo "### Signing fingerprint (must be identical in every build)" >> "$GITHUB_STEP_SUMMARY"
+          "$AS" verify --print-certs UGENE-To-Do.apk | grep -E "DN|SHA-256" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: UGENE-To-Do-APK
