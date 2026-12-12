@@ -82,6 +82,11 @@ nav{grid-template-columns:repeat(5,1fr)}nav button{font-size:.72rem}
 .swr[data-s=ok] .bgr,.swr[data-s=zz] .bgl{opacity:1}
 .fresh>*{animation:in .4s both}@keyframes in{from{opacity:0;transform:translateY(12px)}}
 dialog .sw input[type=checkbox]{margin:0}
+.hub{display:flex;gap:.4rem;overflow-x:auto;padding:.9rem 0 .1rem;scrollbar-width:none}.hub::-webkit-scrollbar{display:none}.hub .chp{flex:none}
+.cd{font-size:1.45rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ac);min-width:4.2rem;text-align:center}
+.chip.ok{color:var(--ok)}.meta.red{color:var(--bd)}
+.cres div{padding:.35rem 0;border-top:1px solid var(--ln)}.cres:empty{display:none}
+details.gb summary{padding:.8rem 0;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
@@ -107,11 +112,11 @@ const addDays=(s,n)=>{const d=new Date(s+'T00:00');d.setDate(d.getDate()+n);retu
 const diff=s=>Math.round((new Date(s+'T00:00')-new Date(TD()+'T00:00'))/864e5);
 const rel=s=>{const n=diff(s);return n<0?`متأخرة ${-n} يوم`:n===0?'اليوم':n===1?'غداً':new Date(s+'T00:00').toLocaleDateString('ar',{weekday:'long',day:'numeric',month:'long'})};
 const rid=()=>Math.random().toString(36).slice(2,8)+Date.now().toString(36);
-const ST={active:'قيد العمل',waiting:'مؤجلة / بانتظار',done:'مكتملة'},VER='1.1.0',REL='11 ديسمبر 2026';
+const ST={active:'قيد العمل',waiting:'مؤجلة / بانتظار',done:'مكتملة'},VER='1.2.0',REL='12 ديسمبر 2026';
 const byDue=(a,b)=>(!!b.pri-!!a.pri)||(((a.due||'9')+(a.time||''))>((b.due||'9')+(b.time||''))?1:-1);
 const DEF={theme:'auto',h12:false,chime:true,vib:true,lead:{d1:true,h1:false,m30:true,at:true},nag:'normal',daily:true,dtime:'08:00',eve:true,etime:'17:30',upl:true,srv:''};
 const LS='labtasks.v1';
-let S={researchers:[],tasks:[],cfg:{}},view='today',fR='',fS='open',tm,tt,just='',AC,qs='',fresh=1;
+let S={researchers:[],tasks:[],items:[],samples:[],inv:[],runs:[],protos:[],cfg:{}},view='today',fR='',fS='open',tm,tt,just='',AC,qs='',fresh=1,sub='timers';
 try{const l=JSON.parse(localStorage.getItem(LS));if(l)S=Object.assign(S,l)}catch(e){}
 S.cfg={...DEF,...S.cfg,lead:{...DEF.lead,...(S.cfg||{}).lead}};
 const rname=id=>(S.researchers.find(r=>r.id===id)||{}).name||'بدون باحث';
@@ -147,7 +152,7 @@ function card(t){
   swipe(el,t);
   return h('div',{class:'swr'},h('div',{class:'bgr'},'تم ✓'),h('div',{class:'bgl'},'+ يوم'),el);
 }
-const sec=(title,list,empty)=>list.length||empty?h('section',{},h('h2',{},title,h('span',{class:'n'},list.length)),list.length?list.map(card):h('p',{class:'empty'},empty)):'';
+const sec=(title,list,empty,cf)=>list.length||empty?h('section',{},h('h2',{},title,h('span',{class:'n'},list.length)),list.length?list.map(cf||card):h('p',{class:'empty'},empty)):'';
 function ring(a,b){const r=34,c=2*Math.PI*r,s=h('div',{class:'ring'});s.innerHTML=`<svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${r}"/><circle class="v" cx="40" cy="40" r="${r}" stroke-dasharray="${b?c*a/b:0} ${c}"/></svg><b>${a}/${b}</b>`;return s}
 
 function vToday(){
@@ -158,7 +163,7 @@ function vToday(){
   return [h('div',{class:'hero'},h('div',{class:'hr'},ring(dn,all.length),h('div',{},h('div',{class:'hi'},hr<12?'صباح الخير':'مساء الخير'),h('small',{},new Date().toLocaleDateString('ar',{weekday:'long',day:'numeric',month:'long'})),
       h('p',{},late.length?`لديك ${late.length} مهام متأخرة`:all.length?`أنجزت ${dn} من ${all.length} مهام اليوم`:'لا توجد مهام لليوم'),wk?h('small',{},`أنجزت ${wk} مهمة خلال 7 أيام`):'')),
     nx?h('div',{class:'nx',onclick:()=>show(nx)},h('div',{style:'flex:1;min-width:0'},h('small',{},'التالي عليك'),h('b',{style:'display:block'},nx.title),h('small',{},rname(nx.rid)+(nx.due?'، '+rel(nx.due)+(nx.time?' '+fmtT(nx.time):''):''))),h('button',{class:'nxb',onclick:e=>{e.stopPropagation();finish(nx)}},'تم ✓')):''),
-    quick(),sec('متأخرة',late),sec('مستحقة اليوم',now,'لا توجد مهام مستحقة اليوم.'),sec('نتائج لم تُرفع إلى السيرفر',up),sec('خلال 7 أيام',soon),sec('بلا موعد',nod)];
+    quick(),runsSec(),sec('متأخرة',late),sec('مستحقة اليوم',now,'لا توجد مهام مستحقة اليوم.'),sec('نتائج لم تُرفع إلى السيرفر',up),sec('مواد منتظرة',S.items.filter(w=>w.st==='waiting'&&w.exp&&w.exp<=addDays(T,1)).sort((a,b)=>a.exp>b.exp?1:-1),'',itemCard),sec('تنبيهات المخزون',S.inv.filter(invBad).slice(0,4),'',invCard),sec('خلال 7 أيام',soon),sec('بلا موعد',nod)];
 }
 function vTasks(){
   const rs=h('select',{onchange:e=>{fR=e.target.value;render()}},h('option',{value:''},'كل الباحثين'),S.researchers.map(r=>h('option',{value:r.id},r.name)));rs.value=fR;
@@ -253,7 +258,12 @@ async function sched1(){
   const old=await LN.getPending();if(old.notifications.length)await LN.cancel({notifications:old.notifications.map(x=>({id:x.id}))});
   const now=Date.now(),L=[],T=TD();let i=1;
   const at=(d,hm)=>new Date(d+'T'+(hm||'09:00')+':00');
-  const add=(w,body,t,ttl)=>{if(w>now&&L.length<420)L.push({id:i++,title:ttl||(t&&t.pri?'★ UGENE To Do':'UGENE To Do'),body,channelId:'tasks',schedule:{at:w,allowWhileIdle:true},...(t?{actionTypeId:'TASK',extra:{tid:t.id}}:{})})};
+  const add=(w,body,t,ttl,ex)=>{if(w>now&&L.length<420)L.push({id:i++,title:ttl||(t&&t.pri?'★ UGENE To Do':'UGENE To Do'),body,channelId:'tasks',schedule:{at:w,allowWhileIdle:true},...(ex||(t?{actionTypeId:'TASK',extra:{tid:t.id}}:{}))})};
+  S.runs.forEach(r=>{const e=runEnds(r);e.forEach((x,k)=>add(new Date(x),'انتهى: '+r.steps[k].n+(k<e.length-1?' - التالي: '+r.steps[k+1].n:' (آخر خطوة)'),null,'⏱ '+r.name))});
+  S.items.filter(w=>w.st==='waiting').forEach(w=>{const ex={actionTypeId:'ITEM',extra:{iid:w.id}},b=w.name+(w.sup?' ('+w.sup+')':''),base=w.exp&&w.exp>=T?w.exp:T;
+    if(w.exp&&w.exp>=T)add(at(w.exp,'09:00'),'هل وصلت: '+b+'؟',null,'بانتظار مادة',ex);[1,3].forEach(k=>add(at(addDays(base,k),'09:00'),'ما زالت بانتظار الوصول: '+b,null,'بانتظار مادة',ex))});
+  S.inv.forEach(x=>{if(x.exp)[30,7,0].forEach(k=>add(at(addDays(x.exp,-k),'09:00'),k?`تنتهي صلاحية ${x.name} بعد ${k} أيام`:`تنتهي صلاحية ${x.name} اليوم`,null,'مخزون المختبر'));
+    if(x.min!==''&&x.min!=null&&x.qty!==''&&+x.qty<=+x.min)add(at(addDays(T,1),'09:00'),`نقص مخزون: ${x.name} (${x.qty} ${x.unit||''})`,null,'مخزون المختبر')});
   const open=S.tasks.filter(t=>t.status!=='done'),tm=c.nag==='strong'?['09:00','13:00','17:00']:c.nag==='normal'?['09:00']:[],nd=c.nag==='strong'?5:3;
   open.forEach(t=>{const b=lbl(t);if(t.snz)add(new Date(t.snz),'تذكير مؤجل: '+b,t);if(!t.due)return;const w=at(t.due,t.time);
     if(c.lead.d1)add(new Date(w-864e5),'غداً: '+b,t);if(c.lead.h1)add(new Date(w-36e5),'بعد ساعة: '+b,t);if(c.lead.m30)add(new Date(w-18e5),'بعد نصف ساعة: '+b,t);if(c.lead.at)add(w,'حان موعد: '+b,t);
@@ -282,11 +292,12 @@ function remind(){
   try{localStorage.setItem(K,JSON.stringify(m))}catch(e){}
 }
 function render(){
-  const T=[['today','اليوم','<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],['agenda','الجدول','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],['tasks','المهام','<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'],['res','الباحثون','<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.6 3.5 6"/>'],['set','الإعدادات','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>']];
-  const names={today:'مهامي',agenda:'الجدول',tasks:'كل المهام',res:'الباحثون',set:'الإعدادات'};
-  $('#ttl').textContent=names[view];$('#sub').textContent='UGENE To Do';$('#add').hidden=view==='set'||view==='res';
+  norm();
+  const T=[['today','اليوم','<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],['agenda','الجدول','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],['tasks','المهام','<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'],['lab','المختبر','<path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3M7.5 15h9"/>'],['set','الإعدادات','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>']];
+  const names={today:'مهامي',agenda:'الجدول',tasks:'كل المهام',lab:'المختبر',set:'الإعدادات'};
+  $('#ttl').textContent=names[view];$('#sub').textContent='UGENE To Do';$('#add').hidden=view==='set'||(view==='lab'&&!['wait','samples','inv'].includes(sub));
   $('#nav').replaceChildren(...T.map(x=>h('button',{'aria-current':view===x[0]?'page':null,onclick:()=>{view=x[0];fresh=1;render();scrollTo(0,0)}},ico(x[2]),x[1])));
-  $('#main').replaceChildren(...[...{today:vToday,agenda:vAgenda,tasks:vTasks,res:vRes,set:vSet}[view]()].flat().map(x=>x||''));
+  $('#main').replaceChildren(...[...{today:vToday,agenda:vAgenda,tasks:vTasks,lab:vLab,set:vSet}[view]()].flat().map(x=>x||''));
   $('#main').classList.toggle('fresh',!!fresh);fresh=0;
 }
 const RP={daily:'يومياً',weekly:'أسبوعياً',monthly:'شهرياً'};
@@ -350,8 +361,10 @@ function quick(){
 }
 async function nativeInit(){
   const LN=P('LocalNotifications');if(!LN)return;
-  try{await LN.registerActionTypes({types:[{id:'TASK',actions:[{id:'done',title:'تم الإنجاز'},{id:'snooze',title:'ذكّرني بعد ساعة'}]}]})}catch(e){}
-  try{Promise.resolve(LN.addListener('localNotificationActionPerformed',e=>{const t=S.tasks.find(x=>x.id===((e.notification||{}).extra||{}).tid);if(!t)return;
+  try{await LN.registerActionTypes({types:[{id:'TASK',actions:[{id:'done',title:'تم الإنجاز'},{id:'snooze',title:'ذكّرني بعد ساعة'}]},{id:'ITEM',actions:[{id:'arrived',title:'وصلت'},{id:'later',title:'ذكّرني غداً'}]}]})}catch(e){}
+  try{Promise.resolve(LN.addListener('localNotificationActionPerformed',e=>{const ex=(e.notification||{}).extra||{};
+    if(ex.iid){const w=S.items.find(x=>x.id===ex.iid);if(!w)return;if(e.actionId==='arrived')arrive(w);else if(e.actionId==='later'){w.exp=addDays(TD(),1);save();toast('سأذكّرك غداً')}else{view='lab';sub='wait';render()}return}
+    const t=S.tasks.find(x=>x.id===ex.tid);if(!t)return;
     if(e.actionId==='done'&&t.status!=='done')finish(t);else if(e.actionId==='snooze'){t.snz=Date.now()+36e5;save();toast('سأذكّرك بعد ساعة')}else show(t)})).catch(()=>{})}catch(e){}
 }
 function vAgenda(){
@@ -361,7 +374,150 @@ function vAgenda(){
   if(out.every(x=>!x))out.push(h('p',{class:'empty'},'لا توجد مهام مجدولة.'));
   return out;
 }
-$('#add').onclick=()=>edit();
+const dg=x=>String(x).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.');
+const f3=x=>Number.isFinite(x)?String(+x.toFixed(3)):'—';
+const lsave=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const RO=()=>[['','بدون باحث'],...S.researchers.map(r=>[r.id,r.name])];
+const taskOf=id=>S.tasks.find(t=>t.id===id);
+const PROTO=[
+ {id:'p1',name:'التحويل (Transformation) - مثال',steps:[{n:'حضانة على الثلج',min:30},{n:'صدمة حرارية',min:.75},{n:'استرداد على الثلج',min:2},{n:'نمو في وسط SOC',min:60}]},
+ {id:'p2',name:'الهضم بإنزيمات القطع - مثال',steps:[{n:'هضم عند 37 م',min:60},{n:'إيقاف الإنزيم',min:20}]},
+ {id:'p3',name:'ترحيل الجل - مثال',steps:[{n:'تشغيل الجل',min:45}]},
+ {id:'p4',name:'Western: الأجسام المضادة - مثال',steps:[{n:'الحجب (Blocking)',min:60},{n:'الجسم المضاد الأول',min:60},{n:'غسل',min:15},{n:'الجسم المضاد الثاني',min:60},{n:'غسل نهائي',min:15}]}];
+const STYPE=['DNA','RNA','بلازميد','بروتين','مصل / بلازما','خلايا','نسيج','عينة سريرية','أخرى'];
+const ICAT=['كاشف','إنزيم','بادئات (Primers)','كيت','مواد استهلاكية','مذيبات','أخرى'];
+function norm(){['items','samples','inv','runs','protos'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[]});const n=Date.now();S.runs=S.runs.filter(r=>runEnds(r).slice(-1)[0]>n-216e5)}
+function form(title,fields,o,onsave,ondel){
+  const d=$('#dlg'),f={};let sure=0;
+  const els=fields.map(x=>{let e;
+    if(x.t==='sel')e=h('select',{},x.o.map(a=>h('option',{value:a[0]},a[1])));
+    else if(x.t==='area')e=h('textarea',{rows:x.rows||3,placeholder:x.p||''});
+    else e=h('input',{type:x.t||'text',placeholder:x.p||'',step:x.t==='number'?'any':null,inputmode:x.t==='number'?'decimal':null});
+    const v=o[x.k]==null?(x.d==null?'':x.d):o[x.k];
+    if(x.t==='sel'){if(x.o.some(a=>a[0]==v))e.value=v}else e.value=v;
+    f[x.k]=e;return h('label',{},x.l,e)});
+  d.replaceChildren(h('div',{class:'grab'}),h('h2',{style:'margin-top:.2rem'},title),...els,
+    h('div',{class:'acts'},btn('حفظ','pri',()=>{const r={};for(const x of fields){let v=f[x.k].value.trim();if(x.t==='number')v=v===''?'':+v;if(x.req&&v==='')return msg('أكمل: '+x.l);r[x.k]=v}
+        if(onsave(r)===false)return;d.close()}),btn('إلغاء',()=>d.close()),
+      ondel?h('button',{class:'red',onclick:e=>{if(!sure){sure=1;e.target.textContent='تأكيد الحذف';return}ondel();d.close()}},'حذف'):''));
+  if(!d.open)d.showModal();
+}
+const fmtCd=ms=>{ms=Math.max(0,Math.round(ms/1000));const H=Math.floor(ms/3600),M=Math.floor(ms%3600/60);return (H?H+':':'')+String(M).padStart(H?2:1,'0')+':'+String(ms%60).padStart(2,'0')};
+function runEnds(r){let t=r.start;return r.steps.map(x=>t+=x.min*6e4)}
+function startRun(name,steps){S.runs.push({id:rid(),name,steps,start:Date.now(),al:0});save();toast('بدأ المؤقت: '+name)}
+function runCard(r){
+  const e=runEnds(r),now=Date.now(),i=e.findIndex(x=>x>now),fin=i<0,dn=fin?99:i;
+  return h('div',{class:'card',style:'cursor:default'},h('div',{class:'bd'},h('b',{class:'tt'},'⏱ '+r.name),h('div',{class:'meta'},fin?'انتهى ✓':r.steps[i].n+(r.steps.length>1?` (${i+1}/${r.steps.length})`:'')),
+      r.steps.length>1?h('div',{class:'meta'},r.steps.map((x,k)=>h('span',{class:'chip'+(k<dn?' ok':'')},(k<dn?'✓ ':'')+x.n))):''),
+    h('span',{class:'cd','data-end':fin?'':e[i]},fin?'':fmtCd(e[i]-now)),btn(fin?'إزالة':'إيقاف',()=>{S.runs=S.runs.filter(x=>x!==r);save()}));
+}
+const runsSec=()=>{const a=S.runs.filter(r=>runEnds(r).slice(-1)[0]>Date.now());return a.length?h('section',{},h('h2',{},'المؤقتات الجارية',h('span',{class:'n'},a.length)),a.slice(0,3).map(runCard)):''};
+function tick(){
+  const now=Date.now();let ch=0;
+  S.runs.forEach(r=>{const e=runEnds(r),dn=e.filter(x=>x<=now).length;if(r.al==null)r.al=dn;
+    if(dn>r.al){const k=dn-1;r.al=dn;ch=1;chime();buzz();toast('انتهى: '+r.steps[k].n+(dn<e.length?' - التالي: '+r.steps[dn].n:''))}});
+  if(ch){lsave();if(view==='today'||(view==='lab'&&sub==='timers'))render()}
+  document.querySelectorAll('.cd[data-end]').forEach(el=>{const x=+el.dataset.end;if(x)el.textContent=fmtCd(x-now)});
+}
+setInterval(tick,1000);
+const parseSteps=t=>dg(t).split('\n').map(l=>l.split('|')).map(a=>({n:(a[0]||'').trim(),min:parseFloat(a[1])})).filter(x=>x.n&&x.min>0);
+function editProto(o){
+  const nw=!o;form(nw?'بروتوكول جديد':'تعديل البروتوكول',[{k:'name',l:'اسم البروتوكول',req:1},{k:'steps',l:'الخطوات: كل سطر "اسم الخطوة | الدقائق"',t:'area',rows:6,p:'حضانة | 30\nغسل | 5'}],
+    nw?{}:{name:o.name,steps:o.steps.map(x=>x.n+' | '+x.min).join('\n')},r=>{const st=parseSteps(r.steps);if(!st.length){msg('اكتب خطوة واحدة على الأقل مثل: حضانة | 30');return false}
+      if(nw)S.protos.push({id:rid(),name:r.name,steps:st});else{o.name=r.name;o.steps=st}save()},nw?null:()=>{S.protos=S.protos.filter(x=>x!==o);save()});
+}
+function protoCard(p,own){const tot=p.steps.reduce((a,x)=>a+x.min,0);
+  return h('div',{class:'card',style:'cursor:default'},h('div',{class:'bd'},h('b',{class:'tt'},p.name),h('div',{class:'meta'},p.steps.map(x=>h('span',{class:'chip'},x.n+' '+x.min+'د')),h('span',{class:'chip mg'},'المجموع '+f3(tot)+' د'))),
+    btn('ابدأ','pri',()=>startRun(p.name.replace(' - مثال',''),p.steps)),own?btn('تعديل',()=>editProto(p)):'')}
+function vTimers(){
+  const nm=h('input',{placeholder:'اسم المؤقت (اختياري)'}),mn=h('input',{type:'number',inputmode:'decimal',placeholder:'دقائق'});
+  const go=m=>{m=+m;if(!(m>0))return msg('اكتب عدد الدقائق');const n=nm.value.trim()||'مؤقت';startRun(n,[{n,min:m}])};
+  return [h('div',{class:'gb',style:'padding:1rem;margin:1rem 0'},h('b',{},'مؤقت سريع'),h('div',{class:'chips'},[1,5,10,15,30,45,60,90].map(m=>h('button',{class:'chp',onclick:()=>go(m)},m>=60?(m/60)+' س':m+' د'))),
+      nm,h('div',{class:'row',style:'margin-top:.5rem'},mn,btn('ابدأ المؤقت','pri',()=>go(mn.value)))),
+    S.runs.length?h('section',{},h('h2',{},'المؤقتات',h('span',{class:'n'},S.runs.length)),S.runs.map(runCard)):'',
+    h('h2',{},'البروتوكولات',h('span',{class:'n'},PROTO.length+S.protos.length)),h('p',{class:'ln'},'الأمثلة قابلة للتشغيل. أنشئ بروتوكولاتك بخطواتها وأزمنتها، فتصلك إشعارات عند انتهاء كل خطوة حتى والتطبيق مغلق.'),
+    ...PROTO.map(x=>protoCard(x,0)),...S.protos.map(x=>protoCard(x,1)),h('div',{class:'acts'},btn('+ بروتوكول جديد','pri',()=>editProto())) ];
+}
+function calc(title,fields,fn,note,open){
+  const ins=fields.map(f=>{const e=f.t==='area'?h('textarea',{rows:5,placeholder:f.p||''}):h('input',{type:'number',inputmode:'decimal',step:'any',placeholder:f.p||''});if(f.v!=null)e.value=f.v;return e}),out=h('div',{class:'cres'});
+  const run=()=>{const v=ins.map((e,i)=>fields[i].t==='area'?e.value:(e.value===''?NaN:+dg(e.value)));let r=[];try{r=fn(v)}catch(x){r=[]}out.replaceChildren(...[].concat(r||[]).map(x=>h('div',{},x)))};
+  ins.forEach(e=>e.oninput=run);run();
+  return h('details',{class:'gb',style:'margin:.6rem 0;padding:.2rem 1rem',open:open?true:null},h('summary',{},title),note?h('p',{class:'ln',style:'margin:.2rem 0'},note):'',...fields.map((f,i)=>h('label',{},f.l,ins[i])),out);
+}
+function vCalc(){
+  return [
+   calc('تخفيف المحاليل (C1V1 = C2V2)',[{l:'C1 التركيز الأولي'},{l:'V1 الحجم المأخوذ'},{l:'C2 التركيز النهائي'},{l:'V2 الحجم النهائي'}],v=>{
+     if(v.filter(isNaN).length!==1)return 'اترك حقلاً واحداً فارغاً ليُحسب';let [a,b,c,d]=v;
+     if(isNaN(a))a=c*d/b;else if(isNaN(b))b=c*d/a;else if(isNaN(c))c=a*b/d;else d=a*b/c;
+     return [`C1 = ${f3(a)}   V1 = ${f3(b)}`,`C2 = ${f3(c)}   V2 = ${f3(d)}`,d>=b?`أضف ${f3(d-b)} من المذيب إلى ${f3(b)} من المحلول الأصلي`:'تنبيه: الحجم النهائي أصغر من المأخوذ'];},'اترك الخانة المجهولة فارغة.',1),
+   calc('المزيج الرئيسي (Master Mix)',[{l:'عدد التفاعلات'},{l:'زيادة احتياطية %',v:10},{l:'المكونات: كل سطر "الاسم | الحجم لكل تفاعل (µl)"',t:'area',v:'Master Mix 2x | 10\nPrimer F | 0.5\nPrimer R | 0.5\nWater | 8'}],v=>{
+     const n=v[0],ov=isNaN(v[1])?0:v[1];if(!(n>0))return '';let tot=0,lines=[];
+     dg(v[2]).split('\n').forEach(l=>{const a=l.split('|'),x=parseFloat(a[1]);if(a[0].trim()&&x>=0){const q=x*n*(1+ov/100);tot+=q;lines.push(`${a[0].trim()}: ${f3(q)} µl`)}});
+     return [...lines,`المجموع: ${f3(tot)} µl (يُوزَّع على ${n} تفاعل)`];},'المكونات المكتوبة أمثلة، عدّلها حسب تفاعلك. وحجم القالب (DNA) يُضاف عادةً بعد التوزيع.'),
+   calc('تخفيف متسلسل',[{l:'التركيز الأولي'},{l:'معامل التخفيف (مثل 10)',v:10},{l:'عدد الأنابيب',v:6},{l:'الحجم النهائي لكل أنبوب (µl)',v:100}],v=>{
+     const[c,f,n,V]=v;if(!(c>0&&f>1&&n>0))return '';const o=[];for(let k=1;k<=Math.min(n,20);k++)o.push(`الأنبوب ${k}: ${f3(c/Math.pow(f,k))}`);
+     if(V>0)o.push(`في كل خطوة: انقل ${f3(V/f)} µl وأضف ${f3(V-V/f)} µl مذيباً`);return o;}),
+   calc('تركيز DNA أو RNA (A260)',[{l:'قراءة A260'},{l:'معامل التخفيف',v:1},{l:'المعامل: DNA مزدوج 50، مفرد 33، RNA 40',v:50},{l:'قراءة A280 (اختياري)'},{l:'الكمية المطلوبة (ng) (اختياري)'}],v=>{
+     const[a,dl,k,a8,ng]=v;if(isNaN(a))return '';const c=a*(k||50)*(dl||1),o=[`التركيز: ${f3(c)} ng/µl`];
+     if(a8>0)o.push(`النسبة 260/280 = ${f3(a/a8)} (النقي تقريباً: 1.8 لـ DNA و2.0 لـ RNA)`);if(ng>0&&c>0)o.push(`للحصول على ${f3(ng)} ng خذ ${f3(ng/c)} µl`);return o;}),
+   calc('المولارية وتحضير المحاليل',[{l:'الكتلة (g)'},{l:'الوزن الجزيئي (g/mol)'},{l:'الحجم (mL)'},{l:'أو التركيز المطلوب (M) لحساب الكتلة'}],v=>{
+     const[m,mw,V,M]=v,o=[];if(m>0&&mw>0&&V>0){const x=m/mw/(V/1000);o.push(`التركيز = ${f3(x)} M (${f3(x*1000)} mM)`)}
+     if(M>0&&mw>0&&V>0)o.push(`الكتلة اللازمة = ${f3(M*mw*V/1000)} g`);return o;}),
+   calc('درجة انصهار البادئ (Tm)',[{l:'تسلسل البادئ (ACGT)',t:'area'}],v=>{
+     const q=String(v[0]).toUpperCase().replace(/[^ACGT]/g,''),n=q.length;if(n<8)return n?'التسلسل قصير جداً':'';
+     const gc=(q.match(/[GC]/g)||[]).length,tm=n<14?2*(n-gc)+4*gc:64.9+41*(gc-16.4)/n;
+     return [`الطول: ${n}   GC: ${f3(100*gc/n)}%`,`Tm ≈ ${f3(tm)} °C`,'تقدير أولي، تحقق بأداة شركة الأوليغو.'];})];
+}
+function arrive(w){w.st='arrived';w.at=TD();const t=w.tid&&taskOf(w.tid);let r='';if(t&&t.status==='waiting'){t.status='active';r=' واستُؤنفت المهمة: '+t.title}chime();buzz();save();toast('وصلت: '+w.name+r)}
+function itemCard(w){
+  const late=w.st==='waiting'&&w.exp&&w.exp<TD(),t=w.tid&&taskOf(w.tid);
+  return h('div',{class:'card',style:'cursor:default'},h('div',{class:'bd'},h('b',{class:'tt'},w.name),
+      h('div',{class:'meta'},h('span',{},rname(w.rid)),w.sup?h('span',{class:'chip'},w.sup):'',w.exp?h('span',{class:'chip'+(late?' red':'')},(w.st==='arrived'?'وصلت '+rel(w.at||w.exp):(late?'تأخرت ':'متوقعة ')+rel(w.exp))):''),
+      t?h('div',{class:'meta'},'مرتبطة بمهمة: '+t.title):'',w.notes?h('div',{class:'meta'},w.notes):''),
+    w.st==='waiting'?btn('وصلت','pri',()=>arrive(w)):'',btn('تعديل',()=>editItem(w)));
+}
+function editItem(o){
+  const nw=!o;o=o||{};form(nw?'مادة أو عينة منتظرة':'تعديل',[{k:'name',l:'المادة أو العينة',req:1},{k:'rid',l:'الباحث',t:'sel',o:RO()},{k:'sup',l:'المورّد أو الجهة'},{k:'exp',l:'الموعد المتوقع للوصول',t:'date',d:addDays(TD(),3)},
+    {k:'tid',l:'المهمة المرتبطة (تُستأنف عند الوصول)',t:'sel',o:[['','بدون'],...S.tasks.filter(t=>t.status!=='done').map(t=>[t.id,t.title])]},{k:'notes',l:'ملاحظات',t:'area',rows:2}],o,
+    r=>{if(nw)S.items.push({id:rid(),st:'waiting',...r});else Object.assign(o,r);save()},nw?null:()=>{S.items=S.items.filter(x=>x!==o);save()});
+}
+function vWait(){
+  const w=S.items.filter(x=>x.st==='waiting').sort((a,b)=>(a.exp||'9')>(b.exp||'9')?1:-1),ar=S.items.filter(x=>x.st==='arrived').sort((a,b)=>(b.at||'')>(a.at||'')?1:-1).slice(0,8);
+  return [h('p',{class:'ln',style:'margin-top:1rem'},'سجّل كل مادة أو عينة تنتظرها. أذكّرك يوم الموعد وبعده، وعند الضغط على وصلت تُستأنف المهمة المرتبطة.'),sec('بانتظار الوصول',w,'لا شيء بانتظار الوصول. اضغط + لإضافة مادة.',itemCard),sec('وصلت مؤخراً',ar,'',itemCard)];
+}
+function sampCard(x){
+  return h('div',{class:'card',style:'cursor:default'},h('div',{class:'bd'},h('b',{class:'tt'},x.code+'  '+x.name),
+      h('div',{class:'meta'},h('span',{class:'chip'},x.type),x.loc?h('span',{class:'chip mg'},'📍 '+x.loc):'',h('span',{class:'chip'+(x.st==='out'?' red':x.st==='use'?' mg':'')},{av:'متاحة',use:'قيد الاستخدام',out:'مستهلكة'}[x.st]),h('span',{},rname(x.rid))),
+      x.dt?h('div',{class:'meta'},'خُزّنت '+rel(x.dt)):'',x.notes?h('div',{class:'meta'},x.notes):''),btn('تعديل',()=>editSample(x)));
+}
+function editSample(o){
+  const nw=!o;o=o||{};form(nw?'عينة جديدة':'تعديل العينة',[{k:'code',l:'رمز العينة',req:1,d:'S-'+String(S.samples.length+1).padStart(4,'0')},{k:'name',l:'الوصف',req:1},{k:'rid',l:'الباحث',t:'sel',o:RO()},{k:'type',l:'النوع',t:'sel',o:STYPE.map(x=>[x,x])},
+    {k:'loc',l:'مكان التخزين (فريزر / رف / صندوق / موضع)'},{k:'st',l:'الحالة',t:'sel',o:[['av','متاحة'],['use','قيد الاستخدام'],['out','مستهلكة']]},{k:'dt',l:'تاريخ التخزين',t:'date',d:TD()},{k:'notes',l:'ملاحظات',t:'area',rows:2}],o,
+    r=>{if(nw)S.samples.push({id:rid(),...r});else Object.assign(o,r);save()},nw?null:()=>{S.samples=S.samples.filter(x=>x!==o);save()});
+}
+function vSamples(){
+  const box=h('div'),fill=()=>{const q=qs.trim(),l=S.samples.filter(x=>!q||[x.code,x.name,x.loc,x.type,x.notes,rname(x.rid)].join(' ').includes(q));box.replaceChildren(...(l.length?l.map(sampCard):[h('p',{class:'empty'},S.samples.length?'لا نتائج مطابقة.':'لا توجد عينات. اضغط + لتسجيل أول عينة.')]))};
+  const si=h('input',{type:'search',placeholder:'ابحث بالرمز أو الاسم أو المكان',value:qs,style:'margin:1rem 0 .4rem',oninput:e=>{qs=e.target.value;fill()}});fill();return [si,box];
+}
+const invBad=x=>(x.exp&&diff(x.exp)<=30)||(x.min!==''&&x.min!=null&&x.qty!==''&&+x.qty<=+x.min);
+function invCard(x){
+  const dl=x.exp?diff(x.exp):null,low=x.min!==''&&x.min!=null&&+x.qty<=+x.min;
+  return h('div',{class:'card',style:'cursor:default'},h('div',{class:'bd'},h('b',{class:'tt'},x.name),
+      h('div',{class:'meta'},h('span',{class:'chip'},x.cat),h('span',{class:'chip'+(low?' red':'')},'الكمية: '+x.qty+' '+(x.unit||'')),dl!=null?h('span',{class:'chip'+(dl<0?' red':dl<=30?' mg':'')},dl<0?'منتهية الصلاحية':'تنتهي بعد '+dl+' يوم'):'',x.loc?h('span',{class:'chip'},'📍 '+x.loc):''),low?h('div',{class:'meta red'},'تحت حد التنبيه'):''),
+    h('div',{class:'acts',style:'margin:0;flex-wrap:nowrap'},btn('−',()=>{x.qty=Math.max(0,+x.qty-1);save()}),btn('+',()=>{x.qty=+x.qty+1;save()}),btn('تعديل',()=>editInv(x))));
+}
+function editInv(o){
+  const nw=!o;o=o||{};form(nw?'صنف جديد':'تعديل الصنف',[{k:'name',l:'اسم الصنف',req:1},{k:'cat',l:'الفئة',t:'sel',o:ICAT.map(x=>[x,x])},{k:'qty',l:'الكمية',t:'number',req:1},{k:'unit',l:'الوحدة',d:'وحدة'},{k:'min',l:'حد التنبيه عند النفاد (اختياري)',t:'number'},{k:'exp',l:'تاريخ الانتهاء (اختياري)',t:'date'},{k:'loc',l:'مكان التخزين'},{k:'notes',l:'ملاحظات',t:'area',rows:2}],o,
+    r=>{if(nw)S.inv.push({id:rid(),...r});else Object.assign(o,r);save()},nw?null:()=>{S.inv=S.inv.filter(x=>x!==o);save()});
+}
+function vInv(){
+  const l=[...S.inv].sort((a,b)=>(invBad(b)-invBad(a))||(a.name>b.name?1:-1));
+  return [h('p',{class:'ln',style:'margin-top:1rem'},'أذكّرك قبل انتهاء الصلاحية بـ 30 و7 أيام ويوم الانتهاء، وعند نزول الكمية إلى حد التنبيه.'),l.length?l.map(invCard):h('p',{class:'empty'},'المخزون فارغ. اضغط + لإضافة أول صنف.')];
+}
+const SUBS=[['timers','المؤقتات'],['calc','الحاسبات'],['wait','الانتظار'],['samples','العينات'],['inv','المخزون'],['res','الباحثون']];
+function vLab(){return [h('div',{class:'hub'},SUBS.map(x=>h('button',{class:'chp'+(sub===x[0]?' on':''),onclick:()=>{sub=x[0];fresh=1;render()}},x[1]))),...({timers:vTimers,calc:vCalc,wait:vWait,samples:vSamples,inv:vInv,res:vRes}[sub]())]}
+const labAdd=()=>({wait:()=>editItem(),samples:()=>editSample(),inv:()=>editInv()}[sub]||(()=>{}))();
+$('#add').onclick=()=>view==='lab'?labAdd():edit();
 $('#dlg').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
 theme();render();remind();setInterval(remind,60000);setInterval(render,600000);sched().catch(()=>{});nativeInit();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();sched().catch(()=>{})}});
