@@ -1,1 +1,1 @@
-{"name":"ugene-todo","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"latest","@capacitor/core":"latest","@capacitor/local-notifications":"latest","@ebarooni/capacitor-calendar":"latest"},"devDependencies":{"@capacitor/cli":"latest"}}
+{"name":"ugene-todo","version":"1.4.0","private":true,"dependencies":{"@capacitor/android":"8.7.1","@capacitor/core":"8.7.1","@capacitor/local-notifications":"8.3.1","@ebarooni/capacitor-calendar":"8.12.1"},"devDependencies":{"@capacitor/cli":"8.7.1"}}
