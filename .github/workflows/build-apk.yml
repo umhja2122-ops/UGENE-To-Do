@@ -17,6 +17,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Check required files are in the repository
+        run: |
+          ok=1
+          for f in package.json capacitor.config.json debug.keystore www/index.html android-src/MainActivity.java android-src/SystemTools.java android-extra/core/LabNative.java android-extra/gms/LabGms.java android-extra/res scripts/build_android.sh scripts/patch_android.py android-res assets/splash.png; do
+            if [ ! -e "$f" ]; then echo "::error::Missing in the repository: $f (upload it from the zip, keeping the same folder name)"; ok=0; fi
+          done
+          [ "$ok" = 1 ]
       - run: npm install
       - run: npm ls --depth=0
       - name: Add Capacitor runtime
