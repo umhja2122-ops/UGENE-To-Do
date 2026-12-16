@@ -41,7 +41,8 @@ jobs:
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.2.$N\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle || true
       - run: npx cap sync android
-      - run: cd android && ./gradlew assembleDebug
+      - name: Build APK (full, core, or stable tier)
+        run: bash scripts/build_android.sh
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
       - name: Show signing fingerprint
         continue-on-error: true
