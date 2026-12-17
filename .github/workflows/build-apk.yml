@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Unpack native pack (if present)
+        run: |
+          if [ -f native-pack.zip ]; then unzip -o native-pack.zip; else echo "native-pack.zip not found - using the files already in the repository"; fi
       - uses: actions/setup-node@v5
         with:
           node-version: 24
