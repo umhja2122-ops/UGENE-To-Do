@@ -10,9 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Unpack native pack (if present)
-        run: |
-          if [ -f native-pack.zip ]; then unzip -o native-pack.zip; else echo "native-pack.zip not found - using the files already in the repository"; fi
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -20,13 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Check required files are in the repository
-        run: |
-          ok=1
-          for f in package.json capacitor.config.json debug.keystore www/index.html android-src/MainActivity.java android-src/SystemTools.java android-extra/core/LabNative.java android-extra/gms/LabGms.java android-extra/res scripts/build_android.sh scripts/patch_android.py android-res assets/splash.png; do
-            if [ ! -e "$f" ]; then echo "::error::Missing in the repository: $f (upload it from the zip, keeping the same folder name)"; ok=0; fi
-          done
-          [ "$ok" = 1 ]
       - run: npm install
       - run: npm ls --depth=0
       - name: Add Capacitor runtime
@@ -34,7 +24,7 @@ jobs:
       - run: npx cap add android
       - name: Native customisation
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/>\n<uses-permission android:name="android.permission.WRITE_CALENDAR"/>\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n<uses-permission android:name="android.permission.VIBRATE"/>\n<application#' android/app/src/main/AndroidManifest.xml
+          python3 tools/patch_android.py
           cp android-src/*.java android/app/src/main/java/com/lab/tasks/
           cp -r android-res/* android/app/src/main/res/
           find android/app/src/main/res -name 'splash*.png' -exec cp assets/splash.png {} \;
@@ -48,11 +38,10 @@ jobs:
           N: ${{ github.run_number }}
         run: |
           sed -i "s/versionCode [0-9]*/versionCode $N/" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"1.2.$N\"/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.5.$N\"/" android/app/build.gradle
           grep -n "versionCode\|versionName" android/app/build.gradle || true
       - run: npx cap sync android
-      - name: Build APK (full, core, or stable tier)
-        run: bash scripts/build_android.sh
+      - run: cd android && ./gradlew assembleDebug
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
       - name: Show signing fingerprint
         continue-on-error: true
