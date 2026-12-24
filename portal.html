@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{LAB}} - بوابة الباحثين</title>
+<style>
+:root{--bg:#f1f6fb;--sf:#fff;--ink:#0f2233;--mu:#64798c;--ln:#dde7ef;--ac:#0f7fb8;--ok:#2e9e44;--bd:#d92d20;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#09131c;--sf:#122130;--ink:#e8f1f8;--mu:#8da4b6;--ln:#223646;--ac:#4cb9ee;--ok:#5fd07a;--bd:#ff8579;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,'Segoe UI','Noto Sans Arabic',Tahoma,sans-serif;padding:1rem}
+main{max-width:620px;margin:0 auto}h1{font-size:1.5rem;margin:.5rem 0 .2rem}small,.mu{color:var(--mu)}
+.card{background:var(--sf);border-radius:18px;padding:1rem 1.1rem;margin:1rem 0;box-shadow:0 6px 22px rgba(15,60,100,.08)}
+label{display:block;margin:.7rem 0 .15rem;font-size:.9rem;color:var(--mu)}
+input,textarea,select{font:inherit;width:100%;padding:.6rem .7rem;border:1px solid var(--ln);border-radius:12px;background:var(--bg);color:var(--ink)}
+button{font:inherit;border:0;border-radius:12px;padding:.7rem 1.2rem;background:var(--ac);color:#fff;font-weight:600;cursor:pointer;margin-top:1rem}
+button.alt{background:var(--bg);color:var(--ink);border:1px solid var(--ln)}
+.code{font-size:2rem;letter-spacing:.2em;text-align:center;font-weight:700;color:var(--ac);direction:ltr}
+.st{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 .7rem;font-size:.85rem}
+.s-new{color:var(--mu)}.s-accepted,.s-inprogress{color:var(--ac)}.s-waiting{color:#d98200}.s-done{color:var(--ok)}.s-rejected{color:var(--bd)}
+.h{border-top:1px solid var(--ln);padding:.3rem 0;font-size:.88rem}.err{color:var(--bd)}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>{{LAB}}</h1>
+<small>بوابة الباحثين: أرسل طلب تجربة وتابع حالته</small>
+
+<form class="card" id="f">
+  <b>طلب تجربة جديد</b>
+  <label>الاسم *</label><input id="name" required maxlength="80" autocomplete="name">
+  <label>رقم الهاتف أو واتساب</label><input id="phone" inputmode="tel" dir="ltr" maxlength="30">
+  <label>البريد الإلكتروني (اختياري)</label><input id="email" type="email" dir="ltr" maxlength="80">
+  <label>نوع التجربة *</label>
+  <input id="type" list="types" required maxlength="80" placeholder="اختر أو اكتب">
+  <datalist id="types"><option>PCR</option><option>qPCR</option><option>استخلاص DNA</option><option>استخلاص RNA</option><option>الترحيل الكهربائي</option><option>Western Blot</option><option>الاستنساخ (Cloning)</option><option>أخرى</option></datalist>
+  <label>العينات (العدد والوصف)</label><textarea id="samples" rows="3" maxlength="800"></textarea>
+  <label>المواد والكواشف المطلوبة</label><textarea id="materials" rows="3" maxlength="800"></textarea>
+  <label>الموعد المفضّل</label><input id="date" type="date">
+  <label>ملاحظات</label><textarea id="notes" rows="2" maxlength="1000"></textarea>
+  <div id="cw" hidden><label>رمز البوابة (يعطيك إياه المختبر) *</label><input id="pc" autocomplete="off"></div>
+  <button type="submit">إرسال الطلب</button>
+  <p class="err" id="err"></p>
+</form>
+
+<div class="card" id="ok" hidden>
+  <b>تم استلام طلبك</b>
+  <p class="mu">احتفظ بهذا الرمز لمتابعة حالة طلبك:</p>
+  <div class="code" id="tc"></div>
+  <button class="alt" id="again">طلب آخر</button>
+</div>
+
+<div class="card">
+  <b>تتبّع طلباتي</b>
+  <label>رمز التتبّع</label>
+  <input id="q" dir="ltr" maxlength="8" style="text-transform:uppercase" placeholder="مثال: K7M2PQ9X">
+  <button class="alt" id="chk">عرض الحالة</button>
+  <div id="res"></div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const SL={new:'تم الاستلام',accepted:'تم القبول',inprogress:'قيد التنفيذ',waiting:'بانتظار مواد أو عينات',done:'جاهزة',rejected:'مرفوضة'};
+const LK='portal.codes';
+const codes=()=>{try{return JSON.parse(localStorage.getItem(LK))||[]}catch(e){return[]}};
+const addCode=c=>{try{localStorage.setItem(LK,JSON.stringify([c,...codes().filter(x=>x!==c)].slice(0,20)))}catch(e){}};
+fetch('/api/portal/info').then(r=>r.json()).then(i=>{if(i.needCode){$('#cw').hidden=false;$('#pc').required=true}}).catch(()=>{});
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const fmt=t=>new Date(t).toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'});
+async function show(list){
+  const box=$('#res');box.replaceChildren();
+  if(!list.length){box.append(el('p','mu','لا توجد نتائج لهذا الرمز.'));return}
+  for(const r of list){
+    const d=el('div','card');
+    d.append(el('b','',r.type+'  '),el('span','st s-'+r.status,SL[r.status]||r.status),el('div','mu','الرمز: '+r.code+'  ·  '+fmt(r.created)));
+    if(r.msg)d.append(el('p','',r.msg));
+    (r.hist||[]).slice().reverse().forEach(h=>d.append(el('div','h',fmt(h.t)+'  -  '+(SL[h.s]||h.s)+(h.m?': '+h.m:''))));
+    box.append(d);
+  }
+}
+async function check(list){
+  if(!list.length)return;
+  try{const r=await fetch('/api/portal/status?code='+encodeURIComponent(list.join(',')));const j=await r.json();show(j.list||[])}
+  catch(e){$('#res').textContent='تعذر الاتصال'}
+}
+$('#chk').onclick=()=>{const c=$('#q').value.trim().toUpperCase();if(c)check([c])};
+$('#again').onclick=()=>{$('#ok').hidden=true;$('#f').hidden=false;$('#f').reset()};
+$('#f').onsubmit=async e=>{
+  e.preventDefault();$('#err').textContent='';
+  const b={};['name','phone','email','type','samples','materials','date','notes'].forEach(k=>b[k]=$('#'+k).value);b.code=$('#pc').value;
+  try{
+    const r=await fetch('/api/portal/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||'تعذر الإرسال');
+    addCode(j.code);$('#tc').textContent=j.code;$('#f').hidden=true;$('#ok').hidden=false;check(codes());
+  }catch(x){$('#err').textContent=x.message}
+};
+check(codes());
+</script>
+</body>
+</html>
