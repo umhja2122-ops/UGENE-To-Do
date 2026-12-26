@@ -1,4 +1,6 @@
 name: Build UGENE To Do APK
+# The repository only needs this file and native-pack.zip. Everything is built from the zip,
+# so old or missing files elsewhere in the repository cannot break the build.
 on:
   workflow_dispatch:
   push:
@@ -8,8 +10,26 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: build
     steps:
       - uses: actions/checkout@v6
+      - name: Unpack the newest native-pack.zip
+        working-directory: .
+        run: |
+          shopt -s nullglob
+          best=""; bestv=0
+          for z in native-pack*.zip; do
+            v=$(unzip -p "$z" PACK_VERSION 2>/dev/null || true); v=${v//[^0-9]/}; v=${v:-0}
+            echo "found: $z (version $v)"
+            if [ "$v" -gt "$bestv" ]; then best="$z"; bestv="$v"; fi
+          done
+          if [ "$bestv" -lt 151 ]; then echo "::error::Upload the newest native-pack.zip to the main folder of the repository."; exit 1; fi
+          echo "using: $best (version $bestv)"
+          rm -rf build && mkdir build
+          unzip -q -o "$best" -d build || [ $? -eq 1 ]
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -17,32 +37,31 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm install
-      - run: npm ls --depth=0
-      - name: Add Capacitor runtime
-        run: cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js || echo capacitor.js not found
-      - run: npx cap add android
-      - name: Native customisation
+      - name: Install libraries
         run: |
-          python3 tools/patch_android.py
-          cp android-src/*.java android/app/src/main/java/com/lab/tasks/
-          cp -r android-res/* android/app/src/main/res/
-          find android/app/src/main/res -name 'splash*.png' -exec cp assets/splash.png {} \;
-      - name: Use fixed signing key
+          npm install
+          test -e node_modules/.bin/cap || { echo "::error::Capacitor CLI was not installed"; exit 1; }
+          npm ls --depth=0 || true
+      - name: Create Android project
         run: |
-          keytool -list -keystore debug.keystore -storepass android
-          mkdir -p ~/.android
-          cp debug.keystore ~/.android/debug.keystore
-      - name: Set version
+          cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js || true
+          npx cap add android
+      - name: Permissions, icons, signing key and version
         env:
           N: ${{ github.run_number }}
         run: |
-          sed -i "s/versionCode [0-9]*/versionCode $N/" android/app/build.gradle
+          sed -i 's#<application#<uses-permission android:name="android.permission.READ_CALENDAR"/>\n<uses-permission android:name="android.permission.WRITE_CALENDAR"/>\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>\n<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n<uses-permission android:name="android.permission.VIBRATE"/>\n<application#' android/app/src/main/AndroidManifest.xml
+          cp android-src/*.java android/app/src/main/java/com/lab/tasks/
+          cp -r android-res/* android/app/src/main/res/
+          find android/app/src/main/res -name 'splash*.png' -exec cp assets/splash.png {} \;
+          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
+          sed -i "s/versionCode [0-9]*/versionCode $((1000 + N))/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.5.$N\"/" android/app/build.gradle
-          grep -n "versionCode\|versionName" android/app/build.gradle || true
-      - run: npx cap sync android
-      - run: cd android && ./gradlew assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
+          npx cap sync android
+      - name: Build APK (full, core, or stable tier)
+        run: bash scripts/build_android.sh
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk UGENE-To-Do.apk
       - name: Show signing fingerprint
         continue-on-error: true
         run: |
@@ -52,4 +71,4 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: UGENE-To-Do-APK
-          path: UGENE-To-Do.apk
+          path: build/UGENE-To-Do.apk
