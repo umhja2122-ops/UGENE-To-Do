@@ -1,1 +1,0 @@
-{"name":"ugene-lab-server","version":"1.0.0","private":true,"description":"سيرفر UGENE To Do: مزامنة، رفع النتائج، بوابة الباحثين، سجل التدقيق","main":"server.js","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
